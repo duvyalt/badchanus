@@ -59,6 +59,22 @@ input[type=search]:focus{border-color:#4a3f2a}
 .hero{background:linear-gradient(160deg,#1b1710,#131320);border:1px solid #302a1e;border-radius:18px;padding:14px;margin-bottom:14px;display:flex;gap:12px;align-items:center}
 .hero img{width:64px;height:64px;border-radius:14px}
 .hero div p{margin:0;font-size:13px;color:#d6cdbb;line-height:1.5}
+.prog{margin:2px 2px 12px}
+.progbar{height:6px;border-radius:6px;background:#1c1c26;overflow:hidden;border:1px solid #26252f}
+.progbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#c99b4a,#f3d9a4);transition:width .4s}
+.progtxt{font-size:11.5px;color:#9a95a6;margin-top:5px}
+.sect{display:flex;align-items:center;gap:8px;margin:20px 2px 10px}
+.sect .lbl{font-size:12.5px;font-weight:800;color:var(--gold);letter-spacing:.3px;white-space:nowrap}
+.sect .cnt{font-size:11px;font-weight:700;color:#221a0b;background:linear-gradient(145deg,#f3d9a4,#c99b4a);border-radius:999px;padding:1px 7px}
+.sect .line{flex:1;height:1px;background:#2a2933}
+.track.heard{opacity:.6}
+.track.heard .p{font-weight:600}
+.track.locked{opacity:.5;background:#121218;border-style:dashed}
+.lock{width:46px;height:46px;flex:0 0 auto;border-radius:14px;background:#1c1c26;display:flex;align-items:center;justify-content:center;font-size:17px}
+.done{width:34px;height:34px;flex:0 0 auto;border-radius:50%;border:1px solid #3a3122;background:#1c1c26;color:#8f8a99;font-size:15px;display:flex;align-items:center;justify-content:center;font-family:inherit}
+.track.heard .done{background:#241f15;border-color:#5b4a2c;color:#f3d9a4}
+.toggleheard{display:block;width:100%;margin:0 0 10px;background:#15151d;border:1px dashed #3a3122;border-radius:14px;color:#cfc9d8;font-size:13px;font-family:inherit;padding:13px}
+.newdot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--gold);margin-inline-start:6px;vertical-align:middle}
 </style>
 </head>
 <body>
@@ -78,6 +94,7 @@ input[type=search]:focus{border-color:#4a3f2a}
     <div class="chips" id="chips"></div>
   </div>
 
+  <div class="prog"><div class="progbar"><i id="progfill"></i></div><div class="progtxt" id="progtxt"></div></div>
   <div id="list"></div>
   <div class="empty" id="empty" style="display:none">גאָרנישט געפֿונען.</div>
 </div>
@@ -93,61 +110,144 @@ input[type=search]:focus{border-color:#4a3f2a}
 
 <script>
 const TRACKS = [{"performer":"מאטי אילאוויטש","title":"קבלת פּנים 1 · אומגעשניט","place":"חתונה מאי '26","tag":"בדחן","src":"f0.mp3","dur":"16:24"},{"performer":"מאטי אילאוויטש","title":"קבלת פּנים 3 · אומגעשניט","place":"חתונה מאי '26","tag":"בדחן","src":"f2.mp3","dur":"15:54"},{"performer":"וועלוול פעלדמאן","title":"בדחנות · חסד 24/7","place":"כסלו '26","tag":"בדחן","src":"velvel.mp3","dur":"10:02"},{"performer":"נחמן ליווי","title":"בדחנות · ליל הודאה RCCS","place":"ינואר '26","tag":"בדחן","src":"nachman.mp3","dur":"7:10"},{"performer":"יענקל מילר","title":"בדחנות · אומגעשניט","place":"חתונה","tag":"בדחן","src":"a3.mp3","dur":"4:58"},{"performer":"יונתן שווארץ","title":"שבע ברכות · אומגעשניט","place":"חתונה","tag":"בדחן","src":"a4.mp3","dur":"4:58"},{"performer":"יונתן שווארץ","title":"מצוה טאנץ · אומגעשניט","place":"חתונה","tag":"בדחן","src":"a5.mp3","dur":"2:13"},{"performer":"שלמה יעקב וועבער","title":"גראַמען · אומגעשניט","place":"חתונה","tag":"בדחן","src":"a6.mp3","dur":"4:58"},{"performer":"שמעי' קליין","title":"בדחנות · אומגעשניט","place":"חתונה","tag":"בדחן","src":"a7.mp3","dur":"4:58"},{"performer":"ישראל שפירא","title":"גראַמען · אומגעשניט","place":"חתונה","tag":"בדחן","src":"a8.mp3","dur":"4:58"},{"performer":"אברהם לוריא","title":"בדיחות · אומגעשניט","place":"חתונה","tag":"בדחן","src":"a9.mp3","dur":"4:58"}];
+
 const au=document.getElementById('au');
 const list=document.getElementById('list');
 const chips=document.getElementById('chips');
 const player=document.getElementById('player');
 const np=document.getElementById('np'),nt=document.getElementById('nt'),tm=document.getElementById('tm');
 const pp=document.getElementById('pp'),seek=document.getElementById('seek');
-let cur=-1, filter='הכל';
+let cur=-1, filter='הכל', showHeard=false;
 
-function fmt(s){s=Math.max(0,Math.round(s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+const HKEY='badchanus_heard_v1', SKEY='badchanus_start_v1';
+function loadHeard(){ try{ return new Set(JSON.parse(localStorage.getItem(HKEY)||'[]')); }catch(e){ return new Set(); } }
+let heard=loadHeard();
+let startDay=(function(){ let v=localStorage.getItem(SKEY); if(!v){ v=String(Math.floor(Date.now()/864e5)); try{localStorage.setItem(SKEY,v);}catch(e){} } return +v; })();
+function dayNum(){ return Math.floor(Date.now()/864e5)-startDay; }
+function released(t){ if(!t||!t.day) return true; return t.day<=dayNum(); }
+function saveHeard(){ try{ localStorage.setItem(HKEY,JSON.stringify(Array.from(heard))); }catch(e){} }
+function isHeard(t){ return heard.has(t.src); }
+function setHeard(i,val){ const t=TRACKS[i]; if(!t) return; if(val) heard.add(t.src); else heard.delete(t.src); saveHeard(); render(); }
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+function fmt(s){ s=Math.max(0,Math.round(s||0)); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
+
+function card(t,i){
+  const h=isHeard(t);
+  const nd=(t.addedDay===dayNum())?'<span class="newdot"></span>':'';
+  return '<div class="track '+(i===cur?'playing':'')+(h?' heard':'')+'" data-i="'+i+'">'
+    +'<button class="play" data-i="'+i+'">'+(i===cur&&!au.paused?'❚❚':'▶')+'</button>'
+    +'<div class="info">'
+    +'<p class="p">'+esc(t.performer)+nd+'</p>'
+    +'<p class="t">'+esc(t.title)+'</p>'
+    +'<div class="tags"><span class="tag">'+esc(t.tag)+'</span><span class="tag">'+esc(t.place)+'</span></div>'
+    +'</div>'
+    +'<div class="dur">'+esc(t.dur||'')+'</div>'
+    +'<button class="done" data-h="'+i+'" title="אויסגעהערט">'+(h?'✓':'○')+'</button>'
+    +'</div>';
+}
+
+function lockedCard(t){
+  const d=(t.day||1)-dayNum();
+  return '<div class="track locked"><div class="lock">🔒</div><div class="info"><p class="p">'+esc(t.performer)+'</p>'
+    +'<p class="t">'+(d<=1?'עפֿנט זיך מאָרגן':'עפֿנט זיך אין '+d+' טעג')+'</p></div>'
+    +'<div class="dur">'+esc(t.dur||'')+'</div></div>';
+}
+
 function render(){
-  const q=(document.getElementById('q').value||'').trim();
-  const items=TRACKS.map((t,i)=>({t,i})).filter(({t})=>{
+  const q=(document.getElementById('q').value||'').trim().toLowerCase();
+  const items=TRACKS.map(function(t,i){return {t:t,i:i};}).filter(function(o){
+    const t=o.t;
     const okF = filter==='הכל' || t.performer===filter;
-    const okQ = !q || (t.performer+' '+t.title+' '+t.place).includes(q);
+    const okQ = !q || (t.performer+' '+t.title+' '+t.place).toLowerCase().indexOf(q)>=0;
     return okF&&okQ;
   });
-  list.innerHTML = items.map(({t,i})=>`
-    <div class="track ${i===cur?'playing':''}" data-i="${i}">
-      <button class="play" data-i="${i}">${i===cur&&!au.paused?'❚❚':'▶'}</button>
-      <div class="info">
-        <p class="p">${t.performer}</p>
-        <p class="t">${t.title}</p>
-        <div class="tags"><span class="tag">${t.tag}</span><span class="tag">${t.place}</span></div>
-      </div>
-      <div class="dur">${t.dur||''}</div>
-    </div>`).join('');
-  document.getElementById('empty').style.display = items.length? 'none':'block';
+  const un=[],hd=[],lk=[];
+  items.forEach(function(o){ if(!released(o.t)) lk.push(o); else if(isHeard(o.t)) hd.push(o); else un.push(o); });
+
+  let h='';
+  if(un.length){
+    h+='<div class="sect"><span class="lbl">נאָך נישט אויסגעהערט</span><span class="cnt">'+un.length+'</span><span class="line"></span></div>';
+    h+=un.map(function(o){return card(o.t,o.i);}).join('');
+  } else if(hd.length){
+    h+='<div class="sect"><span class="lbl">✔ אַלץ אויסגעהערט</span><span class="line"></span></div>';
+  }
+  if(hd.length){
+    h+='<div class="sect"><span class="lbl">שוין אויסגעהערט</span><span class="cnt">'+hd.length+'</span><span class="line"></span></div>';
+    if(showHeard) h+=hd.map(function(o){return card(o.t,o.i);}).join('');
+    else h+='<button class="toggleheard" id="th">ווײַז '+hd.length+' אויסגעהערטע רעקאָרדירונגען</button>';
+  }
+  if(lk.length){
+    h+='<div class="sect"><span class="lbl">קומט נאָך</span><span class="cnt">'+lk.length+'</span><span class="line"></span></div>';
+    h+=lk.map(function(o){return lockedCard(o.t);}).join('');
+  }
+  list.innerHTML=h;
+  const th=document.getElementById('th');
+  if(th) th.onclick=function(){ showHeard=true; render(); };
+  document.getElementById('empty').style.display= items.length? 'none':'block';
+
+  const rel=TRACKS.filter(released);
+  const doneN=rel.filter(isHeard).length;
+  const fill=document.getElementById('progfill'), txt=document.getElementById('progtxt');
+  if(fill&&txt){
+    fill.style.width=(rel.length? Math.round(doneN/rel.length*100):0)+'%';
+    txt.textContent=doneN+' פֿון '+rel.length+' אויסגעהערט';
+  }
 }
+
 function play(i){
   const t=TRACKS[i];
+  if(!t||!released(t)) return;
   if(cur===i){ au.paused?au.play():au.pause(); return; }
   cur=i; au.src=t.src; au.play();
   np.textContent=t.performer; nt.textContent=t.title; player.classList.add('show');
   render();
 }
-list.addEventListener('click',e=>{const el=e.target.closest('[data-i]'); if(el) play(+el.dataset.i);});
-pp.onclick=()=>{ if(cur<0){play(0);return;} au.paused?au.play():au.pause(); };
-au.addEventListener('play',()=>{pp.textContent='❚❚';render();});
-au.addEventListener('pause',()=>{pp.textContent='▶';render();});
-au.addEventListener('timeupdate',()=>{ if(au.duration){seek.value=au.currentTime/au.duration*100; tm.textContent=fmt(au.currentTime)+' / '+fmt(au.duration);} });
-au.addEventListener('ended',()=>{ if(cur+1<TRACKS.length) play(cur+1); });
-seek.oninput=()=>{ if(au.duration) au.currentTime=seek.value/100*au.duration; };
+
+list.addEventListener('click',function(e){
+  const hb=e.target.closest('[data-h]');
+  if(hb){ const i=+hb.dataset.h; setHeard(i, !isHeard(TRACKS[i])); return; }
+  const el=e.target.closest('[data-i]');
+  if(el) play(+el.dataset.i);
+});
+pp.onclick=function(){ if(cur<0){ let f=-1; for(let k=0;k<TRACKS.length;k++){ if(released(TRACKS[k])&&!isHeard(TRACKS[k])){f=k;break;} } if(f<0){ for(let k=0;k<TRACKS.length;k++){ if(released(TRACKS[k])){f=k;break;} } } if(f>=0) play(f); return; } au.paused?au.play():au.pause(); };
+au.addEventListener('play',function(){ pp.textContent='❚❚'; render(); });
+au.addEventListener('pause',function(){ pp.textContent='▶'; render(); });
+au.addEventListener('timeupdate',function(){
+  if(au.duration){
+    seek.value=au.currentTime/au.duration*100;
+    tm.textContent=fmt(au.currentTime)+' / '+fmt(au.duration);
+    if(cur>=0 && TRACKS[cur] && !isHeard(TRACKS[cur]) && au.currentTime>au.duration*0.9){ heard.add(TRACKS[cur].src); saveHeard(); render(); }
+  }
+});
+au.addEventListener('ended',function(){
+  if(cur>=0 && TRACKS[cur]){ heard.add(TRACKS[cur].src); saveHeard(); }
+  for(let k=1;k<=TRACKS.length;k++){
+    const j=(cur+k)%TRACKS.length;
+    if(released(TRACKS[j])){ play(j); return; }
+  }
+  render();
+});
+seek.oninput=function(){ if(au.duration) au.currentTime=seek.value/100*au.duration; };
 document.getElementById('q').oninput=render;
 
-const performers=[...new Set(TRACKS.map(t=>t.performer))];
-chips.innerHTML=[{name:'הכל'},...performers.map(p=>({name:p}))].map(c=>`<button class="chip ${c.name===filter?'on':''}" data-f="${c.name}">${c.name}</button>`).join('');
-chips.addEventListener('click',e=>{const b=e.target.closest('[data-f]'); if(!b)return; filter=b.dataset.f;
-  [...chips.children].forEach(c=>c.classList.toggle('on',c===b)); render();});
+const performers=Array.from(new Set(TRACKS.map(function(t){return t.performer;})));
+chips.innerHTML=[{name:'הכל'}].concat(performers.map(function(p){return {name:p};})).map(function(c){
+  return '<button class="chip '+(c.name===filter?'on':'')+'" data-f="'+esc(c.name)+'">'+esc(c.name)+'</button>';
+}).join('');
+chips.addEventListener('click',function(e){
+  const b=e.target.closest('[data-f]'); if(!b) return;
+  filter=b.dataset.f;
+  Array.prototype.forEach.call(chips.children,function(c){ c.classList.toggle('on',c===b); });
+  render();
+});
 
 let deferred=null;
 const box=document.getElementById('installBox');
-window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;box.classList.add('show');});
-document.getElementById('installBtn').onclick=async()=>{ if(!deferred) return; deferred.prompt(); await deferred.userChoice; deferred=null; box.classList.remove('show'); };
-window.addEventListener('appinstalled',()=>box.classList.remove('show'));
-if('serviceWorker' in navigator){ window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{})); }
+window.addEventListener('beforeinstallprompt',function(e){ e.preventDefault(); deferred=e; box.classList.add('show'); });
+document.getElementById('installBtn').onclick=async function(){ if(!deferred) return; deferred.prompt(); await deferred.userChoice; deferred=null; box.classList.remove('show'); };
+window.addEventListener('appinstalled',function(){ box.classList.remove('show'); });
+if('serviceWorker' in navigator){ window.addEventListener('load',function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); }); }
 render();
 </script>
 </body>
